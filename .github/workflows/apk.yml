@@ -1,0 +1,48 @@
+name: Build Kavel Motion APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Lay ma nguon
+        uses: actions/checkout@v7
+
+      - name: Tim thu muc du an (tu giai nen zip neu can)
+        run: |
+          if [ ! -f settings.gradle ]; then
+            ZIP="$(find . -maxdepth 2 -name '*.zip' | head -n 1)"
+            if [ -n "$ZIP" ]; then unzip -q -o "$ZIP" -d _unzipped; fi
+          fi
+          SETTINGS="$(find . -name settings.gradle -not -path '*/build/*' | awk '{ print length, $0 }' | sort -n | head -n 1 | cut -d' ' -f2-)"
+          if [ -z "$SETTINGS" ]; then echo "Khong tim thay settings.gradle"; exit 1; fi
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - name: Cai JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cai Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+          cache-provider: basic
+
+      - name: Chap nhan giay phep Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Build APK debug
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --stacktrace
+
+      - name: Tai APK len artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: KavelMotion-v0.5.2-debug
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
